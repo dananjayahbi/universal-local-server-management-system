@@ -119,6 +119,7 @@ class WebApp:
     def get_real_status(self) -> 'AppStatus':
         """
         Get the real status by checking port availability and process status.
+        Handles PID adoption more carefully to prevent mismatches.
         
         Returns:
             Actual AppStatus based on port checking
@@ -134,31 +135,41 @@ class WebApp:
             
             if port_available:
                 # Port is available, app is not running
+                # Clear any stored process_id since nothing is running
+                if self.process_id is not None:
+                    self.process_id = None
                 return AppStatus.STOPPED
             else:
                 # Port is in use
-                pid = PortManager.get_process_using_port(self.assigned_port)
+                pids = PortManager.get_all_processes_using_port(self.assigned_port)
                 
-                if pid:
-                    # If we have a stored process_id, check if it matches
-                    if self.process_id:
-                        if pid == self.process_id:
-                            # Our process is using the port - only log when first discovered
-                            return AppStatus.RUNNING
-                        else:
-                            # Different process is using the port
-                            logger.warning(f"PID mismatch for {self.name}: expected {self.process_id}, got {pid}")
-                            return AppStatus.ERROR
+                if not pids:
+                    # Port claimed to be in use but no PIDs found
+                    logger.warning(f"Port {self.assigned_port} in use but no PID found for {self.name}")
+                    self.process_id = None
+                    return AppStatus.ERROR
+                
+                # If we have a stored process_id, check if it's still valid
+                if self.process_id:
+                    if self.process_id in pids:
+                        # Our tracked process is still using the port
+                        return AppStatus.RUNNING
                     else:
-                        # We don't have a stored PID, but port is in use
-                        # Adopt this process as ours and store its PID
-                        self.process_id = pid
-                        logger.info(f"Adopted external PID {pid} for {self.name}")
+                        # Our tracked process is no longer using the port
+                        # This means it died and something else took the port
+                        logger.warning(f"PID mismatch for {self.name}: expected {self.process_id}, got {pids}")
+                        
+                        # Clear our old PID and adopt the first one we find
+                        self.process_id = pids[0]
+                        logger.info(f"Adopted external PID {self.process_id} for {self.name}")
                         return AppStatus.RUNNING
                 else:
-                    # Port in use but can't get PID - something's wrong
-                    logger.warning(f"Port {self.assigned_port} in use but no PID found for {self.name}")
-                    return AppStatus.ERROR
+                    # We don't have a stored PID, but port is in use
+                    # Adopt the first process as ours
+                    self.process_id = pids[0]
+                    logger.info(f"Adopted external PID {self.process_id} for {self.name}")
+                    return AppStatus.RUNNING
+                    
         except Exception as e:
             # Error checking status
             logger.error(f"Error checking status for {self.name}: {e}")

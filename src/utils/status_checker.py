@@ -86,15 +86,15 @@ class StatusChecker(QObject):
                 # Use the get_real_status method which handles PID adoption
                 new_status = webapp.get_real_status()
                 
-                # Check if status changed
+                # Check if status changed (only log significant changes)
                 if old_status != new_status:
                     webapp.status = new_status
                     updated_apps.append(webapp)
                     logger.info(f"Status changed for {webapp.name}: {old_status.value} -> {new_status.value}")
                 
-                # Check if PID was adopted
-                if old_pid != webapp.process_id and webapp.process_id is not None:
-                    logger.info(f"PID adopted for {webapp.name}: {old_pid} -> {webapp.process_id}")
+                # Check if PID was adopted (but avoid spamming logs)
+                if old_pid != webapp.process_id and webapp.process_id is not None and old_pid is None:
+                    logger.info(f"Adopted external PID {webapp.process_id} for {webapp.name}")
                     # Emit signal so main window can save the data
                     self.pid_adopted.emit(webapp, webapp.process_id)
             

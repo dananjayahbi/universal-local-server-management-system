@@ -89,7 +89,7 @@ class MainWindow(QMainWindow):
         
         # Start status monitoring
         self.status_checker.set_webapps(self.webapps)
-        self.status_checker.start_monitoring(3000)  # Check every 3 seconds
+        self.status_checker.start_monitoring(5000)  # Check every 5 seconds (reduced frequency)
         
         logger.info("Main window initialized")
     

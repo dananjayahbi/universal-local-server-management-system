@@ -275,13 +275,15 @@ class WebAppRunner(QObject):
             elif webapp.process_id is not None:
                 logger.info(f"Stopping adopted process {webapp.name} with PID {webapp.process_id}")
                 
-                # Use instant kill method - simple and direct
+                # Use enhanced instant kill method to kill ALL processes on the port
                 success, message = self.port_manager.instant_kill_port(webapp.assigned_port)
                 
                 if success:
                     logger.info(f"Successfully stopped {webapp.name}: {message}")
                     webapp.status = AppStatus.STOPPED
                     webapp.process_id = None
+                    self.status_changed.emit(webapp, webapp.status)
+                    self.app_stopped.emit(webapp)
                     return True
                 else:
                     logger.error(f"Failed to stop {webapp.name}: {message}")
