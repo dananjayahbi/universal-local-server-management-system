@@ -138,6 +138,7 @@ class WebAppRunner(QObject):
         """
         super().__init__(parent)
         self.running_apps = {}  # app_id -> AppRunnerThread
+        self.stopping_apps = set()  # app_ids currently being stopped
         self.port_manager = PortManager()
     
     def start_app(self, webapp: WebApp) -> bool:
@@ -211,72 +212,88 @@ class WebAppRunner(QObject):
         Returns:
             True if stopped successfully, False otherwise
         """
-        # Check if it's a running app we started
-        if webapp.app_id in self.running_apps:
-            runner_thread = self.running_apps[webapp.app_id]
-            runner_thread.stop()
-            
-            # Wait for thread to finish
-            runner_thread.wait(5000)  # 5 second timeout
-            
-            # Remove from running apps
-            del self.running_apps[webapp.app_id]
-            
-            # Update status
-            webapp.status = AppStatus.STOPPED
-            webapp.process_id = None
-            self.status_changed.emit(webapp, webapp.status)
-            self.app_stopped.emit(webapp)
-            
-            logger.info(f"Stopped {webapp.name}")
-            return True
+        # Check if already stopping
+        if webapp.app_id in self.stopping_apps:
+            logger.warning(f"App {webapp.name} is already being stopped")
+            return False
         
-        # Check if it's an adopted process with a PID
-        elif webapp.process_id is not None:
-            logger.info(f"Attempting to stop adopted process {webapp.name} with PID {webapp.process_id}")
-            
-            try:
-                import subprocess
-                import platform
+        # Add to stopping set
+        self.stopping_apps.add(webapp.app_id)
+        
+        try:
+            # Check if it's a running app we started
+            if webapp.app_id in self.running_apps:
+                runner_thread = self.running_apps[webapp.app_id]
                 
-                if platform.system() == "Windows":
-                    # Use taskkill on Windows
-                    result = subprocess.run(
-                        ["taskkill", "/F", "/PID", str(webapp.process_id)],
-                        capture_output=True,
-                        text=True
-                    )
-                    if result.returncode == 0:
-                        logger.info(f"Successfully killed PID {webapp.process_id} for {webapp.name}")
-                        # Clear the PID - let status checker update the status
-                        webapp.process_id = None
-                        return True
-                    else:
-                        logger.error(f"Failed to kill PID {webapp.process_id}: {result.stderr}")
+                # Stop the thread first
+                runner_thread.stop()
+                
+                # Wait for thread to finish completely
+                if not runner_thread.wait(5000):  # 5 second timeout
+                    logger.warning(f"Thread for {webapp.name} did not finish gracefully, forcing termination")
+                    runner_thread.terminate()
+                    if not runner_thread.wait(2000):  # Give 2 more seconds for forced termination
+                        logger.error(f"Could not terminate thread for {webapp.name}")
                         return False
+                
+                # Only proceed with cleanup if thread is actually finished
+                if runner_thread.isFinished():
+                    # Safely disconnect all signals to prevent issues during cleanup
+                    try:
+                        runner_thread.started.disconnect()
+                    except:
+                        pass
+                    try:
+                        runner_thread.finished.disconnect()
+                    except:
+                        pass
+                    try:
+                        runner_thread.output_received.disconnect()
+                    except:
+                        pass
+                    try:
+                        runner_thread.error_received.disconnect()
+                    except:
+                        pass
+                    
+                    # Remove from running apps only after thread is completely done
+                    del self.running_apps[webapp.app_id]
+                    
+                    # Update status
+                    webapp.status = AppStatus.STOPPED
+                    webapp.process_id = None
+                    self.status_changed.emit(webapp, webapp.status)
+                    self.app_stopped.emit(webapp)
+                    
+                    logger.info(f"Stopped {webapp.name}")
+                    return True
                 else:
-                    # Use kill on Unix-like systems
-                    result = subprocess.run(
-                        ["kill", "-TERM", str(webapp.process_id)],
-                        capture_output=True,
-                        text=True
-                    )
-                    if result.returncode == 0:
-                        logger.info(f"Successfully killed PID {webapp.process_id} for {webapp.name}")
-                        # Clear the PID - let status checker update the status
-                        webapp.process_id = None
-                        return True
-                    else:
-                        logger.error(f"Failed to kill PID {webapp.process_id}: {result.stderr}")
-                        return False
-                        
-            except Exception as e:
-                logger.error(f"Error stopping adopted process {webapp.name}: {e}")
+                    logger.error(f"Thread for {webapp.name} is still running, cannot clean up safely")
+                    return False
+            
+            # Check if it's an adopted process with a PID
+            elif webapp.process_id is not None:
+                logger.info(f"Stopping adopted process {webapp.name} with PID {webapp.process_id}")
+                
+                # Use instant kill method - simple and direct
+                success, message = self.port_manager.instant_kill_port(webapp.assigned_port)
+                
+                if success:
+                    logger.info(f"Successfully stopped {webapp.name}: {message}")
+                    webapp.status = AppStatus.STOPPED
+                    webapp.process_id = None
+                    return True
+                else:
+                    logger.error(f"Failed to stop {webapp.name}: {message}")
+                    return False
+            
+            else:
+                logger.warning(f"App {webapp.name} is not running")
                 return False
         
-        else:
-            logger.warning(f"App {webapp.name} is not running")
-            return False
+        finally:
+            # Always remove from stopping set
+            self.stopping_apps.discard(webapp.app_id)
     
     def is_app_running(self, webapp: WebApp) -> bool:
         """
@@ -354,14 +371,32 @@ class WebAppRunner(QObject):
     def stop_all_apps(self):
         """Stop all running applications."""
         apps_to_stop = list(self.running_apps.keys())
-        for app_id in apps_to_stop:
-            runner_thread = self.running_apps[app_id]
-            runner_thread.stop()
         
-        # Wait for all threads to finish
+        # Stop all threads first
         for app_id in apps_to_stop:
             if app_id in self.running_apps:
-                self.running_apps[app_id].wait(3000)
+                runner_thread = self.running_apps[app_id]
+                runner_thread.stop()
+        
+        # Wait for all threads to finish and clean them up properly
+        for app_id in apps_to_stop:
+            if app_id in self.running_apps:
+                runner_thread = self.running_apps[app_id]
+                
+                # Wait for thread to finish
+                if not runner_thread.wait(3000):
+                    logger.warning(f"Thread for app {app_id} did not finish gracefully, forcing termination")
+                    runner_thread.terminate()
+                    runner_thread.wait(1000)
+                
+                # Disconnect signals safely
+                try:
+                    runner_thread.started.disconnect()
+                    runner_thread.finished.disconnect()
+                    runner_thread.output_received.disconnect()
+                    runner_thread.error_received.disconnect()
+                except:
+                    pass
         
         self.running_apps.clear()
         logger.info("Stopped all running applications")

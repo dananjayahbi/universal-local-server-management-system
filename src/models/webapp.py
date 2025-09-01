@@ -131,7 +131,6 @@ class WebApp:
         try:
             # Check if port is available
             port_available = PortManager.is_port_available(self.assigned_port)
-            logger.info(f"Port {self.assigned_port} available: {port_available}")
             
             if port_available:
                 # Port is available, app is not running
@@ -139,28 +138,26 @@ class WebApp:
             else:
                 # Port is in use
                 pid = PortManager.get_process_using_port(self.assigned_port)
-                logger.info(f"Process using port {self.assigned_port}: PID {pid}, Stored PID: {self.process_id}")
                 
                 if pid:
                     # If we have a stored process_id, check if it matches
                     if self.process_id:
                         if pid == self.process_id:
-                            # Our process is using the port
-                            logger.info(f"Status: RUNNING (PID match: {pid})")
+                            # Our process is using the port - only log when first discovered
                             return AppStatus.RUNNING
                         else:
                             # Different process is using the port
-                            logger.info(f"Status: ERROR (PID mismatch: expected {self.process_id}, got {pid})")
+                            logger.warning(f"PID mismatch for {self.name}: expected {self.process_id}, got {pid}")
                             return AppStatus.ERROR
                     else:
                         # We don't have a stored PID, but port is in use
                         # Adopt this process as ours and store its PID
                         self.process_id = pid
-                        logger.info(f"Status: RUNNING (adopted external PID: {pid})")
+                        logger.info(f"Adopted external PID {pid} for {self.name}")
                         return AppStatus.RUNNING
                 else:
                     # Port in use but can't get PID - something's wrong
-                    logger.info("Status: ERROR (port in use but no PID found)")
+                    logger.warning(f"Port {self.assigned_port} in use but no PID found for {self.name}")
                     return AppStatus.ERROR
         except Exception as e:
             # Error checking status

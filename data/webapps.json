@@ -7,9 +7,9 @@
       "root_directory": "E:\\Temp_Repos\\recipie-builder",
       "run_command": "npm run start",
       "assigned_port": 3366,
-      "status": "running"
+      "status": "stopped"
     }
   ],
   "count": 1,
-  "last_saved": "2025-08-31T09:10:46.756821"
+  "last_saved": "2025-09-01T07:40:03.662880"
 }

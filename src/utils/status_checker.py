@@ -157,10 +157,6 @@ class StatusChecker(QObject):
             old_status = webapp.status
             new_status = webapp.get_real_status()
             
-            # Debug logging
-            logger.info(f"Status check for {webapp.name}: Port {webapp.assigned_port}, "
-                       f"PID: {webapp.process_id}, Old: {old_status.value}, New: {new_status.value}")
-            
             if old_status != new_status:
                 webapp.status = new_status
                 
@@ -168,7 +164,7 @@ class StatusChecker(QObject):
                 if new_status in [AppStatus.STOPPED, AppStatus.ERROR]:
                     webapp.process_id = None
                 
-                logger.info(f"Status updated for {webapp.name}: {old_status.value} -> {new_status.value}")
+                logger.info(f"Status changed for {webapp.name}: {old_status.value} -> {new_status.value}")
             
             return new_status
             

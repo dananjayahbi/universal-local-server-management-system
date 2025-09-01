@@ -400,21 +400,60 @@ class MainWindow(QMainWindow):
     
     def start_app(self, webapp: WebApp):
         """Start a web application."""
-        self.console.append_message(f"Starting {webapp.name}...", "INFO")
-        success = self.app_runner.start_app(webapp)
+        # Disable all action buttons for this app
+        self.set_app_buttons_enabled(webapp, False)
         
-        if not success:
-            self.console.append_error(f"Failed to start {webapp.name}")
-        
-        return success
+        try:
+            self.console.append_message(f"Starting {webapp.name}...", "INFO")
+            success = self.app_runner.start_app(webapp)
+            
+            if not success:
+                self.console.append_error(f"Failed to start {webapp.name}")
+                # Re-enable buttons if failed
+                self.set_app_buttons_enabled(webapp, True)
+            # Note: Buttons will be re-enabled when status changes to RUNNING
+            return success
+        except Exception as e:
+            self.console.append_error(f"Error starting {webapp.name}: {e}")
+            # Re-enable buttons if error occurred
+            self.set_app_buttons_enabled(webapp, True)
+            return False
     
     def stop_app(self, webapp: WebApp):
         """Stop a web application."""
-        self.console.append_message(f"Stopping {webapp.name}...", "INFO")
-        success = self.app_runner.stop_app(webapp)
+        # Disable all action buttons for this app
+        self.set_app_buttons_enabled(webapp, False)
         
-        if not success:
-            self.console.append_error(f"Failed to stop {webapp.name}")
+        try:
+            self.console.append_message(f"Stopping {webapp.name}...", "INFO")
+            success = self.app_runner.stop_app(webapp)
+            
+            if not success:
+                self.console.append_error(f"Failed to stop {webapp.name}")
+                # Re-enable buttons if failed
+                self.set_app_buttons_enabled(webapp, True)
+            else:
+                self.console.append_message(f"{webapp.name} stopped", "INFO")
+            # Note: Buttons will be re-enabled when status changes to STOPPED
+            return success
+        except Exception as e:
+            self.console.append_error(f"Error stopping {webapp.name}: {e}")
+            # Re-enable buttons if error occurred
+            self.set_app_buttons_enabled(webapp, True)
+            return False
+    
+    def set_app_buttons_enabled(self, webapp: WebApp, enabled: bool):
+        """Enable or disable action buttons for a specific app."""
+        for row in range(self.apps_table.rowCount()):
+            name_item = self.apps_table.item(row, 0)
+            if name_item and name_item.text() == webapp.name:
+                # Get the widget containing buttons
+                widget = self.apps_table.cellWidget(row, 4)
+                if widget:
+                    # Disable/enable all buttons in the widget
+                    for child in widget.findChildren(QPushButton):
+                        child.setEnabled(enabled)
+                break
     
     def open_app_in_browser(self, webapp: WebApp):
         """Open the web application in the default browser."""
@@ -483,8 +522,12 @@ class MainWindow(QMainWindow):
             self.update_table()
             self.update_status()
             
-            # Log status changes
+            # Re-enable buttons for apps that have completed status changes
             for webapp in updated_apps:
+                # Re-enable buttons when status is stable (RUNNING or STOPPED)
+                if webapp.status in [AppStatus.RUNNING, AppStatus.STOPPED, AppStatus.ERROR]:
+                    self.set_app_buttons_enabled(webapp, True)
+                
                 self.console.append_message(
                     f"Status updated for {webapp.name}: {webapp.status.value.title()}", 
                     "INFO"

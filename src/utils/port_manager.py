@@ -194,3 +194,64 @@ class PortManager:
                 results.append((port, False, error_msg))
         
         return results
+
+    @staticmethod
+    def instant_kill_port(port: int) -> Tuple[bool, str]:
+        """
+        Instantly kill process using a port with direct Windows commands.
+        Uses 'netstat -ano | findstr :[port]' and 'taskkill /PID <PID> /F'.
+        
+        Args:
+            port: Port number to clear
+            
+        Returns:
+            Tuple of (success, message)
+        """
+        try:
+            # Step 1: Find process using the port
+            result = subprocess.run(
+                ["netstat", "-ano"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=5
+            )
+            
+            # Step 2: Find the line with our port
+            lines = result.stdout.split('\n')
+            pid = None
+            for line in lines:
+                if f":{port} " in line and "LISTENING" in line:
+                    parts = line.split()
+                    if len(parts) >= 5:
+                        try:
+                            pid = int(parts[-1])
+                            break
+                        except ValueError:
+                            continue
+            
+            if pid is None:
+                return True, f"Port {port} is not in use"
+            
+            # Step 3: Kill the process instantly
+            result = subprocess.run(
+                ["taskkill", "/PID", str(pid), "/F"],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            
+            if result.returncode == 0:
+                logger.info(f"Instantly killed PID {pid} using port {port}")
+                return True, f"Successfully killed process {pid}"
+            else:
+                error_msg = result.stderr.strip() if result.stderr else "Unknown error"
+                logger.error(f"Failed to kill PID {pid}: {error_msg}")
+                return False, f"Failed to kill process {pid}: {error_msg}"
+                
+        except subprocess.TimeoutExpired:
+            return False, "Command timed out"
+        except subprocess.CalledProcessError as e:
+            return False, f"Command failed: {e}"
+        except Exception as e:
+            return False, f"Error: {e}"
