@@ -1,0 +1,2 @@
+# Web Application Manager Requirements
+psutil>=5.9.0
