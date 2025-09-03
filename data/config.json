@@ -1,9 +1,0 @@
-{
-  "version": "1.0.0",
-  "last_updated": null,
-  "preferences": {
-    "auto_save": true,
-    "confirm_port_kill": true,
-    "max_log_lines": 1000
-  }
-}

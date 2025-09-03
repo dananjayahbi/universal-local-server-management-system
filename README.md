@@ -1,162 +1,135 @@
-# Universal Local Server Management System
+# Web Application Manager - Modular Version
 
-A comprehensive Python desktop application built with PySide6 for managing and running multiple local web applications from a single interface.
+A GUI application for managing and running multiple web applications locally with enhanced port detection and process management capabilities.
 
-## Features
+## File Structure
 
-- **Centralized Management**: Add, edit, and manage all your local web applications in one place
-- **Smart Port Management**: Automatically checks and clears ports before starting applications
-- **Integrated Console**: View real-time logs and command outputs without external terminal windows
-- **Persistent Storage**: Save and load application configurations using JSON storage
-- **Status Tracking**: Monitor the running status of all your applications
-- **User-Friendly Interface**: Clean, modern GUI with intuitive controls
+The application has been modularized into separate files for better maintainability:
 
-## Project Structure
+### Core Files
 
-```
-universal-local-server-management-system/
-├── main.py                 # Application entry point
-├── requirements.txt        # Python dependencies
-├── README.md              # Project documentation
-├── data/                  # Data storage directory
-│   ├── webapps.json      # Web app configurations
-│   └── config.json       # Application settings
-└── src/                   # Source code
-    ├── models/            # Data models
-    │   ├── __init__.py
-    │   └── webapp.py      # WebApp class and AppStatus enum
-    ├── ui/                # User interface components
-    │   ├── __init__.py
-    │   ├── main_window.py         # Main application window
-    │   ├── console_widget.py      # Integrated console widget
-    │   └── add_webapp_dialog.py   # Add/Edit web app dialog
-    ├── core/              # Core functionality
-    │   ├── __init__.py
-    │   └── app_runner.py  # Web app execution management
-    └── utils/             # Utility modules
-        ├── __init__.py
-        ├── port_manager.py    # Port checking and management
-        └── data_manager.py    # Data persistence
-```
+- **`main.py`** (~440 lines) - Main application and GUI layout
+- **`port_manager.py`** (~140 lines) - Port detection, validation, and cleanup
+- **`process_manager.py`** (~180 lines) - Process lifecycle management
+- **`data_manager.py`** (~250 lines) - Data persistence and validation
+- **`console_logger.py`** (~130 lines) - Console output handling
+- **`gui_components.py`** (~220 lines) - Reusable GUI widgets
 
-## Installation
+### Features
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/dananjayahbi/universal-local-server-management-system.git
-   cd universal-local-server-management-system
-   ```
+#### Enhanced Port Management
+- Automatic port detection from commands using regex patterns
+- Comprehensive port cleanup before starting applications
+- Multi-port management for complex applications
+- Port conflict detection and resolution
 
-2. **Install Python dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+#### Process Management
+- Robust process starting and stopping
+- Real-time output monitoring
+- Graceful termination with fallback to force kill
+- Background process management
 
-3. **Run the application:**
-   ```bash
-   python main.py
-   ```
+#### Data Management
+- JSON-based persistence for applications and logs
+- Input validation and duplicate checking
+- Automatic data backup and recovery
+- Export/import capabilities
+
+#### User Interface
+- Professional GUI with resizable panels
+- Real-time console output with color coding
+- Context menus and keyboard shortcuts
+- Status bar with process counts
+- Tooltips for better usability
 
 ## Usage
 
-### Adding a New Web Application
+### Running the Application
 
-1. Click the **"Add New App"** button in the main window
-2. Fill in the required information:
-   - **Application Name**: Display name for your app
-   - **Description**: Brief description of the application
-   - **Root Directory**: Path to your application's root folder
-   - **Run Command**: Command to start your application (e.g., `npm start`, `python app.py`)
-   - **Assigned Port**: Port number your application will use
-3. Click **"Add Application"** to save
+```bash
+cd web-app-manager
+python main.py
+```
+
+### Adding Applications
+
+1. Click "➕ Add App" or use the context menu
+2. Fill in the form:
+   - **Name**: Unique identifier for your app
+   - **Directory**: Path to your application folder
+   - **Command**: Command to start your app (e.g., `npm start`, `python app.py`)
+   - **Port**: Port number where your app will run
 
 ### Managing Applications
 
-- **Start**: Click the green "Run" button to start an application
-- **Stop**: Click the red "Stop" button to stop a running application
-- **Edit**: Click the yellow "Edit" button to modify application settings
-- **Delete**: Click the gray "Del" button to remove an application
+- **Run**: Start the selected application
+- **Stop**: Stop the running application
+- **Edit**: Modify application settings
+- **Delete**: Remove application from manager
+- **Browser**: Open application in web browser
+- **Open Dir**: Open application directory in file explorer
 
-### Using the Integrated Console
+### Console Features
 
-The integrated console at the bottom of the window displays:
-- Application startup and shutdown messages
 - Real-time output from running applications
-- Error messages and system notifications
-- Port management operations
+- Color-coded messages (info, success, warning, error)
+- Clear console and save logs functionality
+- Automatic scrolling and line limiting
 
-## Features in Detail
+## Technical Details
 
-### Smart Port Management
+### Port Detection Patterns
 
-The application automatically handles port conflicts:
-- Checks if the assigned port is available before starting an app
-- Uses `netstat -ano | findstr :[port]` to identify processes using ports
-- Automatically kills conflicting processes using `taskkill /PID <PID> /F`
-- Provides detailed feedback in the integrated console
+The port manager recognizes these command patterns:
+- `-p 3000` or `--port 3000`
+- `-p3000` or `--port=3000`
+- `:3000` (common in URLs)
+- `PORT=3000` or `port=3000`
 
-### Data Persistence
+### Process Management
 
-- Application configurations are automatically saved to `data/webapps.json`
-- Settings and preferences stored in `data/config.json`
-- Auto-save functionality runs every 30 seconds
-- Manual save on application exit
+- Uses `subprocess.Popen` for cross-platform compatibility
+- Implements graceful shutdown with timeout fallback
+- Monitors process output in separate threads
+- Tracks process status and uptime
 
-### Status Tracking
+### Data Storage
 
-Applications can have the following statuses:
-- **Stopped**: Application is not running
-- **Starting**: Application is in the process of starting
-- **Running**: Application is active and running
-- **Error**: Application encountered an error
+- `apps.json`: Application configurations
+- `logs.json`: Action history (limited to 100 entries)
+- Automatic backup creation on startup
 
-## Example Use Cases
+## Dependencies
 
-1. **React Development Server**
-   - Name: "My React App"
-   - Root Directory: `C:\Projects\my-react-app`
-   - Run Command: `npm start`
-   - Port: 3000
+- Python 3.7+
+- tkinter (usually included with Python)
+- psutil (for process management)
 
-2. **Python Flask Application**
-   - Name: "Finance Manager API"
-   - Root Directory: `C:\Projects\finance-api`
-   - Run Command: `python app.py`
-   - Port: 5000
+Install dependencies:
+```bash
+pip install psutil
+```
 
-3. **Node.js Express Server**
-   - Name: "Todo Backend"
-   - Root Directory: `C:\Projects\todo-backend`
-   - Run Command: `node server.js`
-   - Port: 8080
+## Debugging
 
-## Requirements
+The modular structure makes debugging easier:
 
-- Python 3.8 or higher
-- PySide6 6.6.0 or higher
-- Windows OS (tested on Windows 10/11)
+1. **Port issues**: Check `port_manager.py` methods
+2. **Process problems**: Examine `process_manager.py` output monitoring
+3. **Data corruption**: Validate in `data_manager.py`
+4. **GUI issues**: Isolate to specific components in `gui_components.py`
+5. **Console problems**: Debug `console_logger.py` threading
 
-## File Size Limitation
+## Previous Version
 
-Each source file is kept under 300 lines of code to maintain readability and modularity, following the specified requirements.
+The original single-file version is backed up as `main_backup.py` for reference.
 
-## Contributing
+## Key Improvements in Modular Version
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
-
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Support
-
-For issues, questions, or feature requests, please create an issue in the GitHub repository.
-
----
-
-**Author**: VibeCoderApps  
-**Version**: 1.0.0
+1. **Better separation of concerns**: Each module has a specific responsibility
+2. **Easier testing**: Individual modules can be tested independently
+3. **Enhanced debugging**: Issues can be isolated to specific modules
+4. **Code reusability**: Components can be reused in other projects
+5. **Maintainability**: Smaller files are easier to understand and modify
+6. **Enhanced port detection**: More robust port parsing and management
+7. **Improved error handling**: Better error isolation and reporting
